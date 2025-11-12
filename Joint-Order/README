@@ -1,0 +1,208 @@
+# Group Buy Smart Contract
+
+A Clarity smart contract that enables users to pool funds together to purchase items at discounted rates through collective buying power.
+
+## Overview
+This smart contract implements a group buying (or "joint pool") mechanism where:
+- Campaign creators can set up group buying campaigns with specific goals
+- Contributors can pool their funds together
+- Successful campaigns allow creators to claim pooled funds
+- Failed campaigns enable contributors to get refunds
+
+## Features
+- **Campaign Creation**: Set up group buying campaigns with customizable parameters
+- **Flexible Contributions**: Users can contribute multiple times to the same campaign
+- **Goal Tracking**: Automatic tracking of funding goals and participant counts
+- **Time-based Deadlines**: Campaigns have block-height-based expiration
+- **Refund Mechanism**: Automatic refunds for failed campaigns
+- **Fund Claims**: Secure fund withdrawal for successful campaigns
+
+## Contract Functions
+### Public Functions
+#### `create-campaign`
+Creates a new group buying campaign.
+
+**Parameters:**
+- `title` (string-ascii 100): Campaign title (must not be empty)
+- `description` (string-ascii 500): Campaign description (must not be empty)
+- `goal-amount` (uint): Target funding amount in microSTX
+- `price-per-unit` (uint): Price per unit/item in microSTX
+- `min-participants` (uint): Minimum number of participants required
+- `duration` (uint): Campaign duration in blocks
+
+**Returns:** Campaign ID (uint)
+
+**Example:**
+```clarity
+(contract-call? .joint-pool create-campaign 
+  "Bulk Coffee Beans Purchase" 
+  "Group buy for premium coffee beans - 50% off retail price"
+  u10000000  ;; 10 STX goal
+  u1000000   ;; 1 STX per unit
+  u5         ;; minimum 5 participants
+  u1440      ;; ~10 days (144 blocks/day)
+)
+```
+
+#### `contribute`
+Contribute funds to an active campaign.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+- `amount` (uint): Contribution amount in microSTX (must be >= price-per-unit)
+
+**Returns:** true on success
+
+**Example:**
+```clarity
+(contract-call? .joint-pool contribute u1 u2000000)  ;; Contribute 2 STX to campaign #1
+```
+
+#### `finalize-campaign`
+Marks a campaign as finalized (inactive). Can only be called by the campaign creator.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+
+**Conditions:**
+- Campaign must be active
+- Either the deadline has passed OR the goal has been reached
+
+**Returns:** true on success
+
+#### `claim-funds`
+Allows the campaign creator to claim pooled funds from a successful campaign.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+
+**Conditions:**
+- Campaign must be finalized (inactive)
+- Goal must be reached
+- Minimum participants requirement must be met
+- Funds not already claimed
+
+**Returns:** Amount claimed (uint)
+
+**Example:**
+```clarity
+(contract-call? .joint-pool claim-funds u1)
+```
+
+#### `refund`
+Allows contributors to claim refunds from failed campaigns.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+
+**Conditions:**
+- Campaign must be finalized (inactive)
+- Either goal not reached OR minimum participants not met
+- Contributor must have made a contribution
+- Refund not already claimed
+
+**Returns:** Refund amount (uint)
+
+**Example:**
+```clarity
+(contract-call? .joint-pool refund u1)
+```
+
+#### `cancel-campaign`
+Allows the campaign creator to cancel an active campaign before it reaches its goal.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+
+**Conditions:**
+- Campaign must be active
+- Goal must not be reached
+
+**Returns:** true on success
+
+### Read-Only Functions
+
+#### `get-campaign`
+Retrieves campaign details.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+
+**Returns:** Campaign data or none
+
+#### `get-contribution`
+Retrieves contribution details for a specific contributor.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+- `contributor` (principal): Address of the contributor
+
+**Returns:** Contribution data or none
+
+#### `get-campaign-nonce`
+Gets the current campaign counter.
+
+**Returns:** Current campaign nonce (uint)
+
+#### `is-participant`
+Checks if an address is a participant in a campaign.
+
+**Parameters:**
+- `campaign-id` (uint): ID of the campaign
+- `participant` (principal): Address to check
+
+**Returns:** true if participant, false otherwise
+
+#### `calculate-units`
+Calculates the number of units for a given amount and price.
+
+**Parameters:**
+- `amount` (uint): Total amount in microSTX
+- `price-per-unit` (uint): Price per unit in microSTX
+
+**Returns:** Number of units (uint)
+
+## Data Structures
+
+### Campaign
+```clarity
+{
+  creator: principal,
+  title: (string-ascii 100),
+  description: (string-ascii 500),
+  goal-amount: uint,
+  current-amount: uint,
+  price-per-unit: uint,
+  min-participants: uint,
+  current-participants: uint,
+  deadline: uint,
+  is-active: bool,
+  goal-reached: bool,
+  funds-claimed: bool
+}
+```
+
+### Contribution
+```clarity
+{
+  amount: uint,
+  units: uint,
+  claimed: bool
+}
+```
+
+## Error Codes
+
+| Code | Constant | Description |
+|------|----------|-------------|
+| u100 | ERR_UNAUTHORIZED | Caller is not authorized for this action |
+| u101 | ERR_INVALID_AMOUNT | Invalid contribution amount |
+| u102 | ERR_CAMPAIGN_NOT_FOUND | Campaign does not exist |
+| u103 | ERR_CAMPAIGN_ENDED | Campaign has ended |
+| u104 | ERR_CAMPAIGN_ACTIVE | Campaign is still active |
+| u105 | ERR_GOAL_NOT_REACHED | Campaign goal not reached |
+| u106 | ERR_ALREADY_CLAIMED | Funds or refund already claimed |
+| u107 | ERR_NO_CONTRIBUTION | No contribution found |
+| u108 | ERR_GOAL_REACHED | Goal already reached |
+| u109 | ERR_INVALID_PARAMS | Invalid parameters |
+| u110 | ERR_INVALID_STRING | Invalid string input (empty) |
